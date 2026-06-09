@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="tr" id="docHtml">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pro Workspace Focus</title>
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Chakra+Petch:wght@600&family=Exo+2:wght@700&family=Jura:wght@700&family=Michroma&family=Nova+Mono&family=Orbitron:wght@700&family=Oswald:wght@700&family=Play:wght@700&family=Rajdhani:wght@700&family=Righteous&family=Share+Tech+Mono&family=Space+Mono:wght@700&family=Teko:wght@600&family=VT323&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-color: #000000;
+            --text-color: #ffffff;
+            --display-color: #B9BCC0;
+            --display-font: 'Chakra Petch', sans-serif;
+            --display-size: 24vw;
+            
+            --panel-bg: rgba(25, 25, 25, 0.75);
+            --panel-border: rgba(255, 255, 255, 0.1);
+            --input-bg: rgba(255, 255, 255, 0.08);
+            --btn-bg: rgba(255, 255, 255, 0.15);
+            --btn-hover: rgba(255, 255, 255, 0.25);
+            --accent: #0A84FF;
+        }
+
+        body.light-mode {
+            --bg-color: #f5f5f7;
+            --text-color: #1d1d1f;
+            --panel-bg: rgba(255, 255, 255, 0.85);
+            --panel-border: rgba(0, 0, 0, 0.1);
+            --input-bg: rgba(0, 0, 0, 0.05);
+            --btn-bg: rgba(0, 0, 0, 0.1);
+            --btn-hover: rgba(0, 0, 0, 0.15);
+            --accent: #007AFF;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+        body {
+            background-color: var(--bg-color); color: var(--text-color);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, sans-serif;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            height: 100vh; overflow: hidden; transition: background-color 0.6s cubic-bezier(0.25, 1, 0.5, 1);
+        }
+
+        /* --- ANA EKRAN --- */
+        .display-container {
+            text-align: center; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; width: 100%; z-index: 10;
+        }
+
+        .title {
+            font-size: 2.2vh; font-weight: 600; opacity: 0.4; margin-bottom: 2vh;
+            letter-spacing: 5px; text-transform: uppercase; transition: opacity 0.5s;
+        }
+
+        .time-display {
+            font-size: var(--display-size); font-family: var(--display-font);
+            color: var(--display-color); line-height: 1; padding: 0 20px;
+            text-shadow: 0px 8px 30px rgba(0, 0, 0, 0.2);
+            transition: font-size 0.4s ease, color 0.4s ease; white-space: nowrap;
+            font-variant-numeric: tabular-nums; letter-spacing: 2px;
+        }
+
+        .ui-element { transition: opacity 0.6s ease, transform 0.6s ease; }
+        body.idle .ui-element { opacity: 0; pointer-events: none; transform: translateY(8px); }
+
+        .task-input-container { margin-top: -1vh; margin-bottom: 3vh; width: 100%; max-width: 450px; }
+        .premium-input {
+            width: 100%; background: transparent; border: none;
+            border-bottom: 2px solid rgba(128, 128, 128, 0.3);
+            color: var(--text-color); text-align: center; font-size: 18px;
+            padding: 8px; outline: none; font-weight: 500;
+            transition: border-color 0.3s; font-family: inherit; user-select: auto;
+        }
+        .premium-input:focus { border-bottom-color: var(--accent); }
+        .premium-input::placeholder { color: var(--text-color); opacity: 0.3; font-weight: 400; }
+
+        .controls { display: flex; gap: 20px; margin-top: 3vh; }
+        .controls button {
+            padding: 14px 35px; border: none; border-radius: 30px; font-size: 16px;
+            cursor: pointer; font-weight: 600; color: #fff; background-color: var(--btn-bg);
+            transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1); backdrop-filter: blur(10px);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        .controls button:hover { transform: scale(1.05) translateY(-2px); box-shadow: 0 8px 25px rgba(0,0,0,0.2); }
+        .controls button:active { transform: scale(0.95); }
+        .btn-red { background: linear-gradient(135deg, #FF4B4B, #FF3B30) !important; }
+        .btn-orange { background: linear-gradient(135deg, #FFB340, #FF9500) !important; }
+        .btn-gray { background: var(--btn-bg) !important; color: var(--text-color) !important; }
+
+        /* --- ÜST ORTA: ARKA PLAN GÖSTERGESİ --- */
+        .top-center-container {
+            position: absolute; top: 25px; left: 50%; transform: translateX(-50%);
+            display: flex; justify-content: center; z-index: 100; gap: 15px;
+        }
+
+        #activeTimerIndicator {
+            background: rgba(10, 132, 255, 0.15); color: var(--accent);
+            padding: 10px 20px; border-radius: 30px; font-weight: bold; font-size: 15px;
+            cursor: pointer; display: none;
+            border: 1px solid rgba(10, 132, 255, 0.3); backdrop-filter: blur(10px);
+            font-variant-numeric: tabular-nums; transition: all 0.3s ease;
+            align-items: center; gap: 8px;
+        }
+        #activeTimerIndicator:hover { background: var(--accent); color: #fff; }
+
+        .back-to-clock-btn {
+            background: var(--input-bg); color: var(--text-color);
+            padding: 10px 20px; border-radius: 30px; font-weight: 600; font-size: 14px;
+            cursor: pointer; display: flex; align-items: center; gap: 8px;
+            backdrop-filter: blur(15px); border: 1px solid var(--panel-border); transition: all 0.3s ease;
+        }
+        .back-to-clock-btn:hover { background: var(--btn-hover); transform: scale(1.05); }
+
+        /* --- SAĞ ÜST: PREMIUM MENÜ ÇUBUĞU --- */
+        .top-nav-container {
+            position: absolute; top: 25px; right: 25px; z-index: 150;
+            display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+        }
+
+        .top-nav-pill {
+            background: var(--panel-bg); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--panel-border); border-radius: 30px;
+            display: flex; align-items: center; padding: 5px 8px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+
+        .nav-btn {
+            background: transparent; border: none; color: var(--text-color);
+            width: 38px; height: 38px; border-radius: 50%; display: flex;
+            align-items: center; justify-content: center; cursor: pointer;
+            transition: all 0.2s ease; opacity: 0.6; position: relative;
+        }
+        .nav-btn:hover { opacity: 1; background: var(--btn-hover); }
+        .nav-btn.active { opacity: 1; background: var(--input-bg); color: var(--accent); }
+
+        .nav-divider { width: 1px; height: 20px; background: var(--panel-border); margin: 0 5px; }
+
+        /* Mega Menü Açıcı Buton */
+        .timer-group { display: flex; align-items: center; background: transparent; border-radius: 20px; transition: background 0.2s;}
+        .timer-group:hover { background: var(--input-bg); }
+        .timer-arrow { 
+            background: transparent; border: none; color: var(--text-color); 
+            padding: 0 8px 0 2px; cursor: pointer; opacity: 0.6; display: flex; align-items: center; height: 38px;
+        }
+        .timer-arrow:hover { opacity: 1; color: var(--accent); }
+
+        /* ZAMANLAYICI AÇILIR MENÜSÜ (Mega Menu) */
+        .mega-menu {
+            background: var(--panel-bg); backdrop-filter: blur(25px); -webkit-backdrop-filter: blur(25px);
+            border: 1px solid var(--panel-border); border-radius: 20px; width: 340px;
+            padding: 20px; box-shadow: 0 15px 40px rgba(0,0,0,0.4);
+            display: none; flex-direction: column; gap: 15px;
+            transform-origin: top right; animation: menuPop 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+        .mega-menu.show { display: flex; }
+        
+        @keyframes menuPop {
+            0% { opacity: 0; transform: scale(0.95) translateY(-10px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        /* --- ORTAK ELEMANLAR --- */
+        .setting-card { background: var(--input-bg); border-radius: 12px; padding: 12px; border: 1px solid var(--panel-border); display: flex; flex-direction: column; gap: 10px; }
+        .setting-row { display: flex; justify-content: space-between; align-items: center; }
+        .setting-label { font-size: 13px; font-weight: 500; opacity: 0.9; }
+        .setting-sublabel { font-size: 11px; opacity: 0.5; margin-top: 2px; }
+
+        select, input[type="text"], input[type="number"] { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--panel-border); background: rgba(0,0,0,0.2); color: var(--text-color); font-size: 13px; outline: none; transition: border-color 0.2s; font-family: inherit; }
+        body.light-mode select, body.light-mode input[type="text"], body.light-mode input[type="number"] { background: rgba(255,255,255,0.5); }
+        select:focus, input:focus { border-color: var(--accent); }
+        
+        input[type="color"] { width: 40px; height: 40px; padding: 0; border: none; border-radius: 50%; cursor: pointer; overflow: hidden; background: transparent; }
+        input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+        input[type="color"]::-webkit-color-swatch { border: 2px solid var(--panel-border); border-radius: 50%; }
+        input[type="range"] { -webkit-appearance: none; width: 100%; height: 6px; border-radius: 5px; background: var(--input-bg); outline: none; }
+        input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--text-color); cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.3); }
+
+        .switch { position: relative; display: inline-block; width: 40px; height: 22px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--input-bg); transition: .4s; border-radius: 24px; border: 1px solid var(--panel-border);}
+        .slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 2px; bottom: 2px; background-color: white; transition: .3s cubic-bezier(0.2, 0.8, 0.2, 1); border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,0.2);}
+        input:checked + .slider { background-color: #34C759; border-color: #34C759;}
+        input:checked + .slider:before { transform: translateX(18px); }
+
+        .btn-small { padding: 6px 12px; border-radius: 8px; border: none; background: var(--accent); color: white; cursor: pointer; font-weight: 600; font-size: 12px; transition: opacity 0.2s;}
+        .btn-small:hover { opacity: 0.8; }
+        
+        .stats-total { font-size: 22px; font-weight: 800; color: var(--accent); text-align: center; margin: 5px 0;}
+        .log-list { max-height: 120px; overflow-y: auto; font-size: 12px; margin-top: 5px; padding-right: 5px;}
+        .log-list::-webkit-scrollbar { width: 4px; }
+        .log-list::-webkit-scrollbar-thumb { background: var(--panel-border); border-radius: 4px; }
+        .log-item { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--panel-border); opacity: 0.9;}
+        .log-task { font-weight: 600; color: var(--accent); margin-right: auto; padding-left: 8px;}
+        .list-item { display: flex; justify-content: space-between; align-items: center; padding: 10px; background: rgba(0,0,0,0.1); border-radius: 10px; margin-bottom: 8px; font-size: 13px;}
+        body.light-mode .list-item { background: rgba(255,255,255,0.4); }
+        .btn-delete { background: #FF3B30; padding: 5px 10px; border-radius: 6px; color: white; border: none; cursor: pointer; font-size: 11px; font-weight: bold;}
+
+        /* --- AYARLAR MODALI --- */
+        .settings-modal {
+            position: fixed; top: 0; right: 0; width: 380px; height: 100vh;
+            background-color: var(--panel-bg); 
+            backdrop-filter: blur(30px) saturate(150%); -webkit-backdrop-filter: blur(30px) saturate(150%);
+            border-left: 1px solid var(--panel-border); padding: 30px 25px;
+            box-shadow: -20px 0 50px rgba(0,0,0,0.3);
+            transform: translateX(100%); transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+            z-index: 200; display: flex; flex-direction: column; gap: 25px; overflow-y: auto;
+            will-change: transform;
+        }
+        .settings-modal.open { transform: translateX(0); }
+        .settings-modal::-webkit-scrollbar { display: none; }
+        .settings-modal { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .settings-header { display: flex; justify-content: space-between; align-items: center; font-size: 22px; font-weight: 700; margin-bottom: 5px; }
+        .header-actions { display: flex; gap: 10px; align-items: center; }
+        .theme-toggle-btn { background: var(--input-bg); border: 1px solid var(--panel-border); color: var(--text-color); border-radius: 50%; width: 35px; height: 35px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px; transition: all 0.3s; }
+        .theme-toggle-btn:hover { background: var(--btn-hover); }
+        .close-btn { background: none; border: none; color: var(--text-color); font-size: 30px; cursor: pointer; line-height: 1; opacity: 0.6; transition: opacity 0.2s; }
+        .close-btn:hover { opacity: 1; }
+
+        /* Ayarlar İçindeki Mod Seçici Sekmeler */
+        .ios-segment { display: flex; background: var(--input-bg); border-radius: 12px; padding: 4px; border: 1px solid var(--panel-border); position: relative; }
+        .ios-segment button { flex: 1; padding: 8px 0; border: none; background: transparent; color: var(--text-color); cursor: pointer; font-weight: 600; font-size: 13px; border-radius: 8px; transition: all 0.3s; opacity: 0.6; }
+        .ios-segment button.active { background: var(--accent); color: white; opacity: 1; box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
+
+        #overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.4); z-index: 150; display: none; opacity: 0; transition: opacity 0.4s; backdrop-filter: blur(5px); }
+        #overlay.show { display: block; opacity: 1; }
+        
+        .icon { stroke-width: 2; stroke: currentColor; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+</head>
+<body>
+
+    <div class="top-center-container ui-element">
+        <div id="activeTimerIndicator" onclick="setMode('timer')">
+            <svg viewBox="0 0 24 24" width="18" height="18" class="icon"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            <span id="indicatorTime">00:00</span>
+        </div>
+        <button id="backToClockBtn" class="back-to-clock-btn" onclick="setMode('clock')" style="display: none;">
+            <svg viewBox="0 0 24 24" width="18" height="18" class="icon"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 8 14"></polyline></svg>
+            <span data-i18n="backToClock">Saate Dön</span>
+        </button>
+    </div>
+
+    <div class="top-nav-container ui-element">
+        
+        <div class="top-nav-pill">
+            <button id="navClock" class="nav-btn active" onclick="setMode('clock')" title="Saat">
+                <svg viewBox="0 0 24 24" width="20" height="20" class="icon"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            </button>
+            
+            <div class="timer-group">
+                <button id="navTimer" class="nav-btn" onclick="setMode('timer')" title="Zamanlayıcı">
+                    <svg viewBox="0 0 24 24" width="20" height="20" class="icon"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"></path><path d="M22 12A10 10 0 0 0 12 2v10z"></path></svg>
+                </button>
+                <button class="timer-arrow" id="megaMenuToggle" onclick="toggleMegaMenu(event)">
+                    <svg viewBox="0 0 24 24" width="14" height="14" class="icon"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </button>
+            </div>
+
+            <button id="navStopwatch" class="nav-btn" onclick="setMode('stopwatch')" title="Kronometre">
+                <svg viewBox="0 0 24 24" width="20" height="20" class="icon"><circle cx="12" cy="12" r="10"></circle><polyline points="12 8 12 12"></polyline><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+            </button>
+
+            <div class="nav-divider"></div>
+            
+            <button class="nav-btn" onclick="toggleSettings()" title="Ayarlar">
+                <svg viewBox="0 0 24 24" width="20" height="20" class="icon"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            </button>
+        </div>
+
+        <div id="megaMenuPanel" class="mega-menu">
+            <div class="setting-card">
+                <div class="setting-row" style="margin-bottom: 5px;">
+                    <div class="setting-label" data-i18n="presetLabel">Süre Seç & Başlat</div>
+                </div>
+                <select id="megaPresetSelect" onchange="applyPresetFromMegaMenu()"></select>
+                
+                <div class="setting-row" style="margin-top: 5px;">
+                    <input type="number" id="megaManualMin" placeholder="Dk" min="0" style="width: 35%;">
+                    <input type="number" id="megaManualSec" placeholder="Sn" min="0" max="59" style="width: 35%;">
+                    <button class="btn-small" onclick="applyManualTimeMega()" data-i18n="btnStart">Başlat</button>
+                </div>
+            </div>
+
+            <div class="setting-card">
+                <div class="setting-row">
+                    <div>
+                        <div class="setting-label" data-i18n="studyModeLabel">Ders Çalışma Modu</div>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" id="megaStudyModeToggle" onchange="syncSettingsFromMega()">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="setting-card">
+                <div class="setting-label" style="text-align: center; opacity: 0.6;" data-i18n="statsTitle">BUGÜN TOPLAM ÇALIŞMA</div>
+                <div class="stats-total" id="megaStatsTodayTotal">0</div>
+                <div class="log-list" id="megaStatsLogList"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="display-container">
+        <div class="title ui-element" id="mainTitle" data-i18n="titleClock">SAAT</div>
+        <div class="time-display" id="display">00:00</div>
+        
+        <div id="taskInputContainer" class="task-input-container ui-element" style="display: none;">
+            <input type="text" id="taskLabel" class="premium-input" data-i18n="taskPlaceholder" placeholder="Ne çalışıyorsun? (Örn: Matematik, Kodlama)">
+        </div>
+        
+        <div class="controls ui-element" id="mainControls" style="display: none;">
+            <button id="resetBtn" class="btn-gray" onclick="handleReset()" data-i18n="btnReset">Sıfırla</button>
+            <button id="startBtn" class="btn-red" onclick="handleStartStop()" data-i18n="btnStart">Başlat</button>
+        </div>
+    </div>
+
+    <div id="overlay" onclick="toggleSettings()"></div>
+
+    <div class="settings-modal" id="settingsModal">
+        <div class="settings-header">
+            <span data-i18n="settingsTitle">Ayarlar</span>
+            <div class="header-actions">
+                <button class="theme-toggle-btn" onclick="toggleTheme()" id="themeIcon">☀️</button>
+                <button class="close-btn" onclick="toggleSettings()">&times;</button>
+            </div>
+        </div>
+
+        <div class="ios-segment">
+            <button id="settingsModeClock" class="active" onclick="setMode('clock')" data-i18n="modeClock">Saat</button>
+            <button id="settingsModeTimer" onclick="setMode('timer')" data-i18n="modeTimer">Zamanlayıcı</button>
+            <button id="settingsModeStopwatch" onclick="setMode('stopwatch')" data-i18n="modeStopwatch">Kronometre</button>
+        </div>
+
+        <div class="setting-card">
+            <div class="setting-row">
+                <div class="setting-label" data-i18n="langLabel">Dil / Language</div>
+                <select id="langSelect" onchange="changeLanguage()" style="width: 50%;">
+                    <option value="auto">Otomatik (Cihaz)</option>
+                    <option value="tr">Türkçe</option>
+                    <option value="en">English</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="setting-card">
+            <div class="setting-row" style="margin-bottom: 5px;">
+                <div class="setting-label" id="styleTitle" data-i18n="styleTitle">Görünüm Ayarları</div>
+            </div>
+            <div class="setting-row">
+                <div><div class="setting-label" data-i18n="fontColorLabel">Yazı Tipi & Renk</div></div>
+                <div style="display: flex; gap: 10px; align-items: center; width: 60%;">
+                    <input type="color" id="colorPicker" onchange="updateModeStyle()">
+                    <select id="fontSelect" onchange="updateModeStyle()">
+                        <option value="-apple-system, BlinkMacSystemFont, sans-serif">Modern Apple</option>
+                        <option value="'Bebas Neue', sans-serif">Bebas Neue</option>
+                        <option value="'Chakra Petch', sans-serif">Chakra Petch</option>
+                        <option value="'Exo 2', sans-serif">Exo 2</option>
+                        <option value="'Jura', sans-serif">Jura</option>
+                        <option value="'Michroma', sans-serif">Michroma</option>
+                        <option value="'Nova Mono', monospace">Nova Mono</option>
+                        <option value="'Orbitron', sans-serif">Orbitron</option>
+                        <option value="'Oswald', sans-serif">Oswald</option>
+                        <option value="'Play', sans-serif">Play</option>
+                        <option value="'Rajdhani', sans-serif">Rajdhani</option>
+                        <option value="'Righteous', cursive">Righteous</option>
+                        <option value="'Share Tech Mono', monospace">Share Tech</option>
+                        <option value="'Space Mono', monospace">Space Mono</option>
+                        <option value="'Teko', sans-serif">Teko</option>
+                        <option value="'VT323', monospace">VT323 (8-Bit)</option>
+                    </select>
+                </div>
+            </div>
+            <div>
+                <div class="setting-label" style="margin-bottom: 8px;" data-i18n="sizeLabel">Boyut</div>
+                <input type="range" id="sizeSlider" min="10" max="35" oninput="updateModeStyle()">
+            </div>
+        </div>
+
+        <div id="timerSettingsGroup" style="display: none; flex-direction: column; gap: 15px;">
+            <div class="setting-card">
+                <div class="setting-row">
+                    <div>
+                        <div class="setting-label" data-i18n="studyModeLabel">Ders Çalışma Modu</div>
+                        <div class="setting-sublabel" data-i18n="studyModeSub">Biten süreleri günlüğe kaydeder</div>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" id="studyModeToggle" onchange="updateGlobalSettings()">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="setting-row" style="margin-top: 10px;">
+                    <div class="setting-label" data-i18n="soundLabel">Zil Sesi</div>
+                    <select id="soundSelect" onchange="updateGlobalSettings()" style="width: 60%;">
+                        <option value="dijital" data-i18n="sndDigital">Dijital Alarm</option>
+                        <option value="bip" data-i18n="sndBeep">Tek Bip</option>
+                        <option value="siren" data-i18n="sndSiren">Siren</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="setting-card">
+                <div class="setting-label" style="margin-bottom: 10px;" data-i18n="addCustomLabel">Kendi Süreni Ekle</div>
+                <div style="display: flex; gap: 8px;">
+                    <input type="text" id="newPresetName" data-i18n="customNamePlaceholder" placeholder="Adı (Örn: Mola)" style="flex: 2;">
+                    <input type="number" id="newPresetTime" placeholder="Min" min="1" style="flex: 1;">
+                    <button class="btn-small" onclick="addCustomPreset()" data-i18n="btnAdd">Ekle</button>
+                </div>
+                <div id="customPresetsContainer" style="margin-top: 15px;"></div>
+            </div>
+        </div>
+
+        <div class="setting-card">
+            <div class="setting-label" style="text-align: center; opacity: 0.6;" data-i18n="statsTitle">BUGÜN TOPLAM ÇALIŞMA</div>
+            <div class="stats-total" id="statsTodayTotal">0</div>
+            <div class="log-list" id="statsLogList"></div>
+            <div style="margin-top: 15px; border-top: 1px solid var(--panel-border); padding-top: 15px;">
+                <div class="setting-label" style="margin-bottom: 8px;" data-i18n="historyLabel">Tüm Çalışma Geçmişi</div>
+                <select id="historySelect"></select>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- HAFIZA VE VARSAYILAN AYARLAR (V8 - Sorunsuz Sürüm) ---
+        const defaultSettings = {
+            theme: 'dark', sound: 'dijital', studyMode: true, language: 'auto',
+            styles: {
+                // Saat Varsayılanı: Chakra Petch ve Alüminyum Gri
+                clock: { font: "'Chakra Petch', sans-serif", color: '#B9BCC0', size: 24 },
+                timer: { font: "'Exo 2', sans-serif", color: '#FF9500', size: 26 },
+                stopwatch: { font: "-apple-system, BlinkMacSystemFont, sans-serif", color: '#34C759', size: 22 }
+            },
+            customPresets: [], studyLogs: {} 
+        };
+
+        // Sistemi yenilemek için V8 yapıyoruz
+        let settings = JSON.parse(localStorage.getItem('proClockSettingsV8'));
+        if(!settings) {
+            settings = defaultSettings;
+            localStorage.setItem('proClockSettingsV8', JSON.stringify(settings));
+        }
+
+        function saveSettings() { localStorage.setItem('proClockSettingsV8', JSON.stringify(settings)); }
+
+        // --- DİL YÖNETİMİ (i18n) ---
+        let currentLang = settings.language === 'auto' ? (navigator.language || navigator.userLanguage).toLowerCase().substring(0,2) : settings.language;
+        let isTR = currentLang === 'tr';
+
+        const i18n = {
+            tr: {
+                titleClock: "SAAT", titleTimer: "ZAMANLAYICI", titleStopwatch: "KRONOMETRE",
+                btnReset: "Sıfırla", btnStart: "Başlat", btnStop: "Durdur", btnResume: "Devam Et", btnSilence: "Sustur",
+                backToClock: "Saate Dön", taskPlaceholder: "Ne çalışıyorsun? (Örn: Matematik, Kodlama)",
+                settingsTitle: "Ayarlar", langLabel: "Dil / Language",
+                styleTitle: "Görünüm Ayarları", fontColorLabel: "Yazı Tipi & Renk", sizeLabel: "Boyut",
+                studyModeLabel: "Ders Çalışma Modu", studyModeSub: "Biten süreleri günlüğe kaydeder",
+                soundLabel: "Zil Sesi", sndDigital: "Dijital Alarm", sndBeep: "Tek Bip", sndSiren: "Siren",
+                presetLabel: "Süre Seç & Başlat", addCustomLabel: "Kendi Süreni Ekle", customNamePlaceholder: "Adı (Örn: Mola)",
+                btnAdd: "Ekle", btnDelete: "Sil", statsTitle: "BUGÜN TOPLAM ÇALIŞMA", historyLabel: "Tüm Çalışma Geçmişi",
+                emptyToday: "Bugün henüz kayıt yok.", emptyHistory: "Henüz geçmiş kayıt yok", onlyToday: "Sadece bugünün kaydı var",
+                hr: "Saat", min: "Dk",
+                groupStudy: "Ders / Odak Süreleri", groupBreak: "Molalar", groupExamTR: "Sınavlar (TR)", groupExamEN: "Sınavlar (Global)", groupCustom: "Senin Sürelerin",
+                taskDefault: "Odaklanma", modeClock: "Saat", modeTimer: "Zamanlayıcı", modeStopwatch: "Krono."
+            },
+            en: {
+                titleClock: "CLOCK", titleTimer: "TIMER", titleStopwatch: "STOPWATCH",
+                btnReset: "Reset", btnStart: "Start", btnStop: "Stop", btnResume: "Resume", btnSilence: "Silence",
+                backToClock: "Back to Clock", taskPlaceholder: "What are you working on? (e.g. Math, Coding)",
+                settingsTitle: "Settings", langLabel: "Language / Dil",
+                styleTitle: "Appearance", fontColorLabel: "Font & Color", sizeLabel: "Size",
+                studyModeLabel: "Study Mode", studyModeSub: "Saves completed sessions to log",
+                soundLabel: "Alarm Sound", sndDigital: "Digital Alarm", sndBeep: "Single Beep", sndSiren: "Siren",
+                presetLabel: "Select & Start", addCustomLabel: "Add Custom Time", customNamePlaceholder: "Name (e.g. Break)",
+                btnAdd: "Add", btnDelete: "Delete", statsTitle: "TOTAL STUDY TODAY", historyLabel: "Full History",
+                emptyToday: "No records today.", emptyHistory: "No history yet", onlyToday: "Only today's records exist",
+                hr: "Hr", min: "Min",
+                groupStudy: "Study / Focus Time", groupBreak: "Breaks", groupExamTR: "Exams (TR)", groupExamEN: "Exams (Global)", groupCustom: "Your Presets",
+                taskDefault: "Focus Session", modeClock: "Clock", modeTimer: "Timer", modeStopwatch: "Stopwatch"
+            }
+        };
+
+        const t = (key) => isTR ? i18n.tr[key] : i18n.en[key];
+
+        function applyTranslations() {
+            document.documentElement.lang = isTR ? 'tr' : 'en';
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (el.tagName === 'INPUT') el.placeholder = t(key);
+                else if (el.tagName === 'OPTION') el.innerText = t(key);
+                else el.innerText = t(key);
+            });
+            
+            let titles = { 'clock': t('titleClock'), 'timer': t('titleTimer'), 'stopwatch': t('titleStopwatch') };
+            document.getElementById('mainTitle').innerText = titles[currentMode];
+            document.getElementById('langSelect').value = settings.language;
+            refreshPresetDropdown();
+            renderStats();
+        }
+
+        function changeLanguage() {
+            settings.language = document.getElementById('langSelect').value;
+            saveSettings();
+            currentLang = settings.language === 'auto' ? (navigator.language || navigator.userLanguage).toLowerCase().substring(0,2) : settings.language;
+            isTR = currentLang === 'tr';
+            applyTranslations();
+        }
+
+        const examsTR = [ { name: 'KPSS Lisans', min: 130 }, { name: 'ALES', min: 150 }, { name: 'YKS - TYT', min: 165 }, { name: 'YDS', min: 180 } ];
+        const examsEN = [ { name: 'SAT', min: 180 }, { name: 'GRE', min: 225 }, { name: 'GMAT', min: 180 } ];
+
+        // --- TEMEL DOM ELEMENTLERİ ---
+        const display = document.getElementById('display');
+        const mainTitle = document.getElementById('mainTitle');
+        const taskInputContainer = document.getElementById('taskInputContainer');
+        const taskLabel = document.getElementById('taskLabel');
+        const mainControls = document.getElementById('mainControls');
+        const startBtn = document.getElementById('startBtn');
+        const indicator = document.getElementById('activeTimerIndicator');
+        const indicatorTime = document.getElementById('indicatorTime');
+        const backToClockBtn = document.getElementById('backToClockBtn');
+        const themeIcon = document.getElementById('themeIcon');
+        const root = document.documentElement;
+        
+        let currentMode = 'clock'; 
+        let mainTickInterval;
+        let alarmInterval;
+
+        let isTimerRunning = false;
+        let timerSecondsLeft = 25 * 60;
+        let initialTimerSeconds = 25 * 60;
+
+        let isStopwatchRunning = false;
+        let stopwatchTime = 0; 
+        let stopwatchStartTime = 0;
+
+        function getTodayDateString() {
+            const now = new Date();
+            return now.getFullYear() + "-" + String(now.getMonth()+1).padStart(2,'0') + "-" + String(now.getDate()).padStart(2,'0');
+        }
+
+        // --- TEMA KONTROLÜ ---
+        function toggleTheme() {
+            settings.theme = settings.theme === 'dark' ? 'light' : 'dark';
+            saveSettings(); applyCurrentStylesToDOM(); updateThemeIcon();
+        }
+        function updateThemeIcon() { themeIcon.innerText = settings.theme === 'dark' ? '☀️' : '🌙'; }
+
+        // --- MEGA MENU KONTROLÜ ---
+        const megaMenuPanel = document.getElementById('megaMenuPanel');
+        function toggleMegaMenu(e) {
+            e.stopPropagation();
+            if(megaMenuPanel.classList.contains('show')) {
+                megaMenuPanel.classList.remove('show');
+            } else {
+                syncMegaMenuUI();
+                megaMenuPanel.classList.add('show');
+            }
+        }
+        document.addEventListener('click', function(e) {
+            if(!megaMenuPanel.contains(e.target) && e.target.id !== 'megaMenuToggle') {
+                megaMenuPanel.classList.remove('show');
+            }
+        });
+
+        function syncMegaMenuUI() {
+            document.getElementById('megaStudyModeToggle').checked = settings.studyMode;
+        }
+
+        function syncSettingsFromMega() {
+            settings.studyMode = document.getElementById('megaStudyModeToggle').checked;
+            document.getElementById('studyModeToggle').checked = settings.studyMode;
+            saveSettings();
+        }
+
+        function applyPresetFromMegaMenu() {
+            const val = document.getElementById('megaPresetSelect').value;
+            setMode('timer'); 
+            initialTimerSeconds = parseInt(val) * 60; 
+            timerSecondsLeft = initialTimerSeconds;
+            
+            stopAlarm(); 
+            isTimerRunning = true; 
+            startBtn.innerText = t('btnStop'); startBtn.className = "btn-orange";
+            initAudioContext();
+            megaMenuPanel.classList.remove('show');
+        }
+
+        function applyManualTimeMega() {
+            let m = parseInt(document.getElementById('megaManualMin').value) || 0;
+            let s = parseInt(document.getElementById('megaManualSec').value) || 0;
+            if(m === 0 && s === 0) return;
+
+            setMode('timer');
+            initialTimerSeconds = (m * 60) + s;
+            timerSecondsLeft = initialTimerSeconds;
+            
+            document.getElementById('megaManualMin').value = ''; document.getElementById('megaManualSec').value = '';
+            stopAlarm(); 
+            isTimerRunning = true; 
+            startBtn.innerText = t('btnStop'); startBtn.className = "btn-orange";
+            initAudioContext();
+            megaMenuPanel.classList.remove('show');
+        }
+
+        // --- UI GÜNCELLEMELERİ ---
+        function updateUIFieldsForCurrentMode() {
+            const style = settings.styles[currentMode];
+            document.getElementById('colorPicker').value = style.color;
+            document.getElementById('fontSelect').value = style.font;
+            document.getElementById('sizeSlider').value = style.size;
+            
+            document.getElementById('soundSelect').value = settings.sound;
+            document.getElementById('studyModeToggle').checked = settings.studyMode;
+            syncMegaMenuUI();
+            updateThemeIcon();
+        }
+
+        function updateModeStyle() {
+            settings.styles[currentMode].color = document.getElementById('colorPicker').value;
+            settings.styles[currentMode].font = document.getElementById('fontSelect').value;
+            settings.styles[currentMode].size = document.getElementById('sizeSlider').value;
+            saveSettings(); applyCurrentStylesToDOM();
+        }
+
+        function updateGlobalSettings() {
+            settings.sound = document.getElementById('soundSelect').value;
+            settings.studyMode = document.getElementById('studyModeToggle').checked;
+            syncMegaMenuUI();
+            saveSettings();
+        }
+
+        function applyCurrentStylesToDOM() {
+            const style = settings.styles[currentMode];
+            root.style.setProperty('--display-color', style.color);
+            root.style.setProperty('--display-font', style.font);
+            root.style.setProperty('--display-size', style.size + 'vw');
+            if (settings.theme === 'light') document.body.classList.add('light-mode');
+            else document.body.classList.remove('light-mode');
+        }
+
+        // --- MERKEZİ MOTOR ---
+        function startMainEngine() {
+            if(mainTickInterval) clearInterval(mainTickInterval);
+            let lastTimerTick = Date.now();
+            
+            mainTickInterval = setInterval(() => {
+                const now = Date.now();
+                
+                if (currentMode === 'clock') {
+                    const d = new Date();
+                    display.innerText = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                }
+
+                if (isTimerRunning && now - lastTimerTick >= 1000) {
+                    timerSecondsLeft--; lastTimerTick = now;
+                    if (timerSecondsLeft <= 0) { isTimerRunning = false; handleTimerComplete(); }
+                }
+                
+                if (currentMode === 'timer') {
+                    let m = Math.floor(timerSecondsLeft / 60); let s = timerSecondsLeft % 60;
+                    display.innerText = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+                }
+
+                if (isStopwatchRunning) {
+                    stopwatchTime += (now - stopwatchStartTime); stopwatchStartTime = now;
+                }
+                
+                if (currentMode === 'stopwatch') {
+                    let ms = Math.floor((stopwatchTime % 1000) / 10);
+                    let s = Math.floor((stopwatchTime / 1000) % 60);
+                    let m = Math.floor((stopwatchTime / 60000) % 60);
+                    display.innerText = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(ms).padStart(2, '0')}`;
+                }
+
+                if (currentMode === 'clock' && isTimerRunning) {
+                    indicator.style.display = 'flex';
+                    let m = Math.floor(timerSecondsLeft / 60); let s = timerSecondsLeft % 60;
+                    indicatorTime.innerText = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+                } else {
+                    indicator.style.display = 'none';
+                }
+            }, 50); 
+        }
+
+        // --- MOD GEÇİŞLERİ ---
+        function setMode(mode) {
+            currentMode = mode;
+            // Sağ Üst Menü İkonları
+            document.getElementById('navClock').classList.remove('active');
+            document.getElementById('navTimer').classList.remove('active');
+            document.getElementById('navStopwatch').classList.remove('active');
+            
+            // Ayarlar İçi Başlıklar (Sekmeler)
+            document.getElementById('settingsModeClock').classList.remove('active');
+            document.getElementById('settingsModeTimer').classList.remove('active');
+            document.getElementById('settingsModeStopwatch').classList.remove('active');
+            
+            updateUIFieldsForCurrentMode(); applyCurrentStylesToDOM();
+            backToClockBtn.style.display = (mode !== 'clock') ? 'flex' : 'none';
+
+            if (mode === 'clock') {
+                document.getElementById('navClock').classList.add('active');
+                document.getElementById('settingsModeClock').classList.add('active');
+                mainControls.style.display = 'none'; taskInputContainer.style.display = 'none';
+                document.getElementById('timerSettingsGroup').style.display = 'none';
+                mainTitle.innerText = t('titleClock');
+            } 
+            else if (mode === 'timer') {
+                document.getElementById('navTimer').classList.add('active');
+                document.getElementById('settingsModeTimer').classList.add('active');
+                mainControls.style.display = 'flex'; taskInputContainer.style.display = 'block';
+                document.getElementById('timerSettingsGroup').style.display = 'flex';
+                
+                refreshPresetDropdown(); renderCustomPresetsManager();
+                
+                if (isTimerRunning) { startBtn.innerText = t('btnStop'); startBtn.className = "btn-orange"; } 
+                else { startBtn.innerText = t('btnStart'); startBtn.className = "btn-red"; mainTitle.innerText = t('titleTimer'); }
+            }
+            else if (mode === 'stopwatch') {
+                document.getElementById('navStopwatch').classList.add('active');
+                document.getElementById('settingsModeStopwatch').classList.add('active');
+                mainControls.style.display = 'flex'; taskInputContainer.style.display = 'none';
+                document.getElementById('timerSettingsGroup').style.display = 'none';
+                mainTitle.innerText = t('titleStopwatch');
+                
+                if (isStopwatchRunning) { startBtn.innerText = t('btnStop'); startBtn.className = "btn-orange"; } 
+                else { startBtn.innerText = stopwatchTime > 0 ? t('btnResume') : t('btnStart'); startBtn.className = stopwatchTime > 0 ? "btn-orange" : "btn-red"; }
+            }
+        }
+
+        // --- İSTATİSTİK ---
+        function handleTimerComplete() {
+            triggerAlarm();
+            if (settings.studyMode) {
+                const today = getTodayDateString();
+                if(!settings.studyLogs[today]) settings.studyLogs[today] = [];
+                const d = new Date();
+                const timeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                const minutesStudied = Math.floor(initialTimerSeconds / 60);
+                
+                let taskName = taskLabel.value.trim();
+                if(!taskName) { taskName = t('taskDefault'); }
+
+                settings.studyLogs[today].push({ time: timeStr, min: minutesStudied, task: taskName });
+                saveSettings(); renderStats(); 
+                taskLabel.value = ''; 
+            }
+            if(currentMode === 'timer') { startBtn.innerText = t('btnStart'); startBtn.className = "btn-red"; }
+        }
+
+        function renderStats() {
+            const today = getTodayDateString();
+            const logListMega = document.getElementById('megaStatsLogList');
+            const totalDisplayMega = document.getElementById('megaStatsTodayTotal');
+            
+            const logListMain = document.getElementById('statsLogList');
+            const totalDisplayMain = document.getElementById('statsTodayTotal');
+            
+            const historySelect = document.getElementById('historySelect');
+            
+            let htmlStr = ''; historySelect.innerHTML = '';
+            let todayTotal = 0;
+
+            if(settings.studyLogs[today] && settings.studyLogs[today].length > 0) {
+                const reversedLogs = [...settings.studyLogs[today]].reverse();
+                reversedLogs.forEach(log => {
+                    todayTotal += log.min;
+                    let taskText = log.task ? log.task : t('taskDefault');
+                    htmlStr += `<div class="log-item"><span>🕒 ${log.time}</span><span class="log-task">${taskText}</span><span>${log.min} ${t('min')}</span></div>`;
+                });
+            } else {
+                htmlStr = `<div style="text-align:center; opacity:0.5; padding: 10px;">${t('emptyToday')}</div>`;
+            }
+
+            logListMega.innerHTML = htmlStr;
+            logListMain.innerHTML = htmlStr;
+
+            let h = Math.floor(todayTotal / 60); let m = todayTotal % 60;
+            let totalText = h > 0 ? `${h} ${t('hr')} ${m} ${t('min')}` : `${m} ${t('min')}`;
+            
+            totalDisplayMega.innerText = totalText;
+            totalDisplayMain.innerText = totalText;
+
+            const dates = Object.keys(settings.studyLogs).sort().reverse();
+            if(dates.length === 0) {
+                historySelect.innerHTML = `<option>${t('emptyHistory')}</option>`;
+            } else {
+                dates.forEach(date => {
+                    if(date !== today) {
+                        let dailyTotal = settings.studyLogs[date].reduce((acc, curr) => acc + curr.min, 0);
+                        let d_h = Math.floor(dailyTotal / 60); let d_m = dailyTotal % 60;
+                        let text = d_h > 0 ? `${d_h} ${t('hr')} ${d_m} ${t('min')}` : `${d_m} ${t('min')}`;
+                        historySelect.innerHTML += `<option>${date} - ${text}</option>`;
+                    }
+                });
+                if(historySelect.innerHTML === '') historySelect.innerHTML = `<option>${t('onlyToday')}</option>`;
+            }
+        }
+
+        // --- KONTROLLER ---
+        function handleStartStop() {
+            initAudioContext(); 
+            if (currentMode === 'timer') {
+                if (alarmInterval) { stopAlarm(); return; }
+                if (isTimerRunning) {
+                    isTimerRunning = false; startBtn.innerText = t('btnResume'); startBtn.className = "btn-orange";
+                } else {
+                    if (timerSecondsLeft <= 0) return;
+                    isTimerRunning = true; startBtn.innerText = t('btnStop'); startBtn.className = "btn-orange";
+                }
+            } 
+            else if (currentMode === 'stopwatch') {
+                if (isStopwatchRunning) {
+                    isStopwatchRunning = false; startBtn.innerText = t('btnResume'); startBtn.className = "btn-orange";
+                } else {
+                    isStopwatchRunning = true; stopwatchStartTime = Date.now();
+                    startBtn.innerText = t('btnStop'); startBtn.className = "btn-orange";
+                }
+            }
+        }
+
+        function handleReset() {
+            stopAlarm();
+            if (currentMode === 'timer') {
+                isTimerRunning = false; timerSecondsLeft = initialTimerSeconds;
+                startBtn.innerText = t('btnStart'); startBtn.className = "btn-red";
+            } 
+            else if (currentMode === 'stopwatch') {
+                isStopwatchRunning = false; stopwatchTime = 0;
+                startBtn.innerText = t('btnStart'); startBtn.className = "btn-red";
+            }
+        }
+
+        // --- SÜRE YÖNETİMİ ---
+        function refreshPresetDropdown() {
+            const selectMega = document.getElementById('megaPresetSelect');
+            let htmlStr = '';
+            
+            let optGroupStudy = `<optgroup label="${t('groupStudy')}">`;
+            [20, 25, 30, 40, 45, 50, 60].forEach(m => optGroupStudy += `<option value="${m}">${m} ${t('min')}</option>`);
+            optGroupStudy += `</optgroup>`;
+            htmlStr += optGroupStudy;
+
+            let optGroupBasic = `<optgroup label="${t('groupBreak')}">`;
+            [5, 10, 15].forEach(m => optGroupBasic += `<option value="${m}">${m} ${t('min')}</option>`);
+            optGroupBasic += `</optgroup>`;
+            htmlStr += optGroupBasic;
+
+            let groupTR = `<optgroup label="${t('groupExamTR')}">`;
+            examsTR.forEach(e => groupTR += `<option value="${e.min}">${e.name} (${e.min} ${t('min')})</option>`);
+            groupTR += `</optgroup>`;
+            
+            let groupEN = `<optgroup label="${t('groupExamEN')}">`;
+            examsEN.forEach(e => groupEN += `<option value="${e.min}">${e.name} (${e.min} ${t('min')})</option>`);
+            groupEN += `</optgroup>`;
+
+            if(isTR) { htmlStr += groupTR + groupEN; } else { htmlStr += groupEN + groupTR; }
+
+            if(settings.customPresets.length > 0) {
+                let optGroupCustom = `<optgroup label="${t('groupCustom')}">`;
+                settings.customPresets.forEach(p => optGroupCustom += `<option value="${p.min}">${p.name} (${p.min} ${t('min')})</option>`);
+                optGroupCustom += `</optgroup>`;
+                htmlStr += optGroupCustom;
+            }
+            
+            selectMega.innerHTML = htmlStr;
+            selectMega.value = Math.floor(initialTimerSeconds/60).toString();
+        }
+
+        function renderCustomPresetsManager() {
+            const container = document.getElementById('customPresetsContainer');
+            container.innerHTML = '';
+            settings.customPresets.forEach((p, index) => {
+                container.innerHTML += `<div class="list-item"><span>${p.name} - ${p.min} ${t('min')}</span><button class="btn-delete" onclick="deleteCustomPreset(${index})">${t('btnDelete')}</button></div>`;
+            });
+        }
+
+        function addCustomPreset() {
+            let name = document.getElementById('newPresetName').value.trim();
+            let min = parseInt(document.getElementById('newPresetTime').value);
+            if(!name || !min) return;
+            settings.customPresets.push({ id: 'c' + Date.now(), name: name, min: min });
+            saveSettings(); document.getElementById('newPresetName').value = ''; document.getElementById('newPresetTime').value = '';
+            refreshPresetDropdown(); renderCustomPresetsManager();
+        }
+
+        function deleteCustomPreset(index) {
+            settings.customPresets.splice(index, 1); saveSettings();
+            refreshPresetDropdown(); renderCustomPresetsManager();
+        }
+
+        // --- SES VE ALARM ---
+        let audioCtx;
+        function initAudioContext() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function playTone(frequency, type, duration) {
+            if (!audioCtx) return;
+            const oscillator = audioCtx.createOscillator(); const gainNode = audioCtx.createGain();
+            oscillator.type = type; oscillator.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+            gainNode.gain.setValueAtTime(1, audioCtx.currentTime); gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+            oscillator.connect(gainNode); gainNode.connect(audioCtx.destination);
+            oscillator.start(); oscillator.stop(audioCtx.currentTime + duration);
+        }
+
+        function playSelectedSound() {
+            const soundType = settings.sound;
+            if (soundType === 'bip') { playTone(800, 'sine', 0.5); } 
+            else if (soundType === 'siren') { playTone(600, 'square', 0.4); setTimeout(() => playTone(800, 'square', 0.4), 400); } 
+            else { playTone(1200, 'square', 0.1); setTimeout(() => playTone(1200, 'square', 0.1), 150); setTimeout(() => playTone(1200, 'square', 0.1), 300); }
+        }
+
+        function triggerAlarm() {
+            startBtn.innerText = t('btnSilence'); startBtn.className = "btn-red";
+            playSelectedSound(); alarmInterval = setInterval(playSelectedSound, 1000);
+            let flash = false; display.style.transition = "none";
+            window.flashInterval = setInterval(() => { display.style.opacity = flash ? "1" : "0.3"; flash = !flash; }, 500);
+        }
+
+        function stopAlarm() {
+            if (alarmInterval) {
+                clearInterval(alarmInterval); clearInterval(window.flashInterval); alarmInterval = null;
+                display.style.opacity = "1"; display.style.transition = "font-size 0.4s ease, color 0.4s ease";
+                startBtn.innerText = t('btnStart'); startBtn.className = "btn-red";
+            }
+        }
+
+        // --- IDLE KONTROLÜ ---
+        let idleTimeout;
+        function resetIdleTimer() {
+            document.body.classList.remove('idle'); clearTimeout(idleTimeout);
+            if(!document.getElementById('settingsModal').classList.contains('open') && !document.getElementById('megaMenuPanel').classList.contains('show') && document.activeElement !== taskLabel) {
+                idleTimeout = setTimeout(() => { document.body.classList.add('idle'); }, 4000); 
+            }
+        }
+        window.addEventListener('mousemove', resetIdleTimer); window.addEventListener('click', resetIdleTimer); window.addEventListener('keydown', resetIdleTimer);
+
+        function toggleSettings() {
+            const modal = document.getElementById('settingsModal'); const overlay = document.getElementById('overlay');
+            modal.classList.toggle('open'); overlay.classList.toggle('show');
+            if(modal.classList.contains('open')) {
+                renderStats(); 
+                document.getElementById('megaMenuPanel').classList.remove('show'); 
+            }
+            resetIdleTimer(); 
+        }
+
+        // --- BAŞLANGIÇ ---
+        window.onload = () => {
+            applyTranslations(); renderStats(); startMainEngine(); setMode('clock'); resetIdleTimer();
+        };
+
+    </script>
+</body>
+</html>
