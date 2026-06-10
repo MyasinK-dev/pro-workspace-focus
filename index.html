@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pro Workspace Focus</title>
-    <!-- Fonts are loaded lazily on demand to save bandwidth and CPU -->
     <style id="fontStyles"></style>
     
     <style>
@@ -196,7 +195,7 @@
         body.light-mode .list-item { background: rgba(255,255,255,0.4); }
         .btn-delete { background: #FF3B30; padding: 5px 10px; border-radius: 6px; color: white; border: none; cursor: pointer; font-size: 11px; font-weight: bold;}
 
-        /* --- MODAL PANELLER (GPU HIZLANDIRMALI) --- */
+        /* --- MODAL PANELLER --- */
         .settings-modal {
             position: fixed; top: 0; right: 0; width: 380px; height: 100vh;
             background-color: var(--panel-bg); 
@@ -442,7 +441,7 @@
     </div>
 
     <script>
-        // --- LAZY FONT LOADING (sadece seçilince yükle) ---
+        // --- LAZY FONT LOADING ---
         const fontMap = {
             "'Bebas Neue', sans-serif": 'Bebas+Neue',
             "'Chakra Petch', sans-serif": 'Chakra+Petch:wght@600',
@@ -469,15 +468,6 @@
             link.href = `https://fonts.googleapis.com/css2?family=${fontMap[fontValue]}&display=swap`;
             document.head.appendChild(link);
         }
-
-        // --- SAYFA GİZLENİNCE DURAKLAT (pil tasarrufu) ---
-        document.addEventListener('visibilitychange', () => {
-            if (document.hidden) {
-                if (mainTickInterval) { cancelAnimationFrame(mainTickInterval); mainTickInterval = null; }
-            } else {
-                if (!mainTickInterval) startMainEngine();
-            }
-        });
 
         // --- HAFIZA VE VARSAYILAN AYARLAR (V8) ---
         const defaultSettings = {
@@ -579,16 +569,18 @@
         const root = document.documentElement;
         
         let currentMode = 'clock'; 
-        let mainTickInterval;
         let alarmInterval;
 
+        // -- ZAMAN DEĞİŞKENLERİ (ABSOLUTE TIME) --
         let isTimerRunning = false;
-        let timerSecondsLeft = 25 * 60;
         let initialTimerSeconds = 25 * 60;
+        let timerSecondsLeft = initialTimerSeconds;
+        let targetEndTime = 0; // Arka plan sorunu için mutlak hedef zamanı
 
         let isStopwatchRunning = false;
         let stopwatchTime = 0; 
         let stopwatchStartTime = 0;
+        let totalStopwatchElapsed = 0; // Duraklatma hesaplaması için
 
         function getTodayDateString() {
             const now = new Date();
@@ -601,7 +593,7 @@
         }
         function updateThemeIcon() { themeIcon.innerText = settings.theme === 'dark' ? '☀️' : '🌙'; }
 
-        // --- MEGA MENU (SAĞ ÜST SÜRE KUTUSU) ---
+        // --- MEGA MENU ---
         const megaMenuPanel = document.getElementById('megaMenuPanel');
         function toggleMegaMenu(e) {
             e.stopPropagation();
@@ -631,10 +623,16 @@
         function applyPresetFromMegaMenu() {
             const val = document.getElementById('megaPresetSelect').value;
             setMode('timer'); 
-            initialTimerSeconds = parseInt(val) * 60; timerSecondsLeft = initialTimerSeconds;
-            stopAlarm(); isTimerRunning = true; 
+            initialTimerSeconds = parseInt(val) * 60; 
+            timerSecondsLeft = initialTimerSeconds;
+            stopAlarm(); 
+            
+            isTimerRunning = true; 
+            targetEndTime = Date.now() + (timerSecondsLeft * 1000); // Hedef zamanı ayarla
+
             startBtn.innerText = t('btnStop'); startBtn.className = "btn-orange";
             initAudioContext(); megaMenuPanel.classList.remove('show');
+            setEngineSpeed();
         }
 
         function applyManualTimeMega() {
@@ -643,11 +641,18 @@
             if(m === 0 && s === 0) return;
 
             setMode('timer');
-            initialTimerSeconds = (m * 60) + s; timerSecondsLeft = initialTimerSeconds;
+            initialTimerSeconds = (m * 60) + s; 
+            timerSecondsLeft = initialTimerSeconds;
+            
             document.getElementById('megaManualMin').value = ''; document.getElementById('megaManualSec').value = '';
-            stopAlarm(); isTimerRunning = true; 
+            stopAlarm(); 
+            
+            isTimerRunning = true; 
+            targetEndTime = Date.now() + (timerSecondsLeft * 1000); // Hedef zamanı ayarla
+            
             startBtn.innerText = t('btnStop'); startBtn.className = "btn-orange";
             initAudioContext(); megaMenuPanel.classList.remove('show');
+            setEngineSpeed();
         }
 
         // --- UI APPARANCE ---
@@ -684,66 +689,97 @@
             else document.body.classList.remove('light-mode');
         }
 
-        // --- CENTRAL MOTOR (OPTİMİZE - M chip / MacBook dostu) ---
+        // --- CENTRAL MOTOR (ABSOLUTE TIME - ARKA PLAN KORUMALI) ---
+        let engineInterval;
+        let isHighPerformance = false;
+
         function startMainEngine() {
-            if(mainTickInterval) { cancelAnimationFrame(mainTickInterval); mainTickInterval = null; }
-            let lastClockUpdate = 0;
-            let lastTimerTick = Date.now();
-            let lastStopwatchFrame = 0;
+            setEngineSpeed();
+        }
 
-            function tick(timestamp) {
-                mainTickInterval = requestAnimationFrame(tick);
-                const now = Date.now();
+        function setEngineSpeed() {
+            if (engineInterval) clearInterval(engineInterval);
+            
+            // Sadece Kronometre ekrandayken ve çalışıyorken 47ms (yüksek hız), aksi halde 1000ms (pil tasarrufu)
+            const needsHighSpeed = (currentMode === 'stopwatch' && isStopwatchRunning);
+            const speed = needsHighSpeed ? 47 : 1000;
+            
+            engineInterval = setInterval(engineTick, speed);
+            isHighPerformance = needsHighSpeed;
+            
+            engineTick(); // Gecikme olmasın diye anında tetikle
+        }
 
-                // SAAT modu: dakikada bir güncelle, saniye bazlı değil
-                if (currentMode === 'clock') {
-                    const d = new Date();
-                    const currentMinute = d.getHours() * 60 + d.getMinutes();
-                    if (currentMinute !== lastClockUpdate) {
-                        lastClockUpdate = currentMinute;
-                        display.innerText = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-                    }
-                }
+        function engineTick() {
+            const now = Date.now();
 
-                // TIMER: sadece 1 saniyede bir çalış
-                if (isTimerRunning && now - lastTimerTick >= 1000) {
-                    timerSecondsLeft--; lastTimerTick = now;
-                    if (timerSecondsLeft <= 0) { isTimerRunning = false; handleTimerComplete(); }
-                }
-
-                // TIMER göstergesi: sadece timer modundaysa veya arkaplan göstergesi
-                if (currentMode === 'timer') {
-                    let m = Math.floor(timerSecondsLeft / 60); let s = timerSecondsLeft % 60;
-                    display.innerText = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-                }
-
-                // STOPWATCH: 100ms'de bir güncelle (gereksiz frame'leri atla)
-                if (isStopwatchRunning) {
-                    stopwatchTime += (now - stopwatchStartTime); stopwatchStartTime = now;
-                }
-                if (currentMode === 'stopwatch' && now - lastStopwatchFrame >= 100) {
-                    lastStopwatchFrame = now;
-                    let ms = Math.floor((stopwatchTime % 1000) / 10);
-                    let s = Math.floor((stopwatchTime / 1000) % 60);
-                    let m = Math.floor((stopwatchTime / 60000) % 60);
-                    display.innerText = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(ms).padStart(2, '0')}`;
-                }
-
-                // Üst gösterge: sadece saat modundayken timer çalışıyorsa
-                if (currentMode === 'clock' && isTimerRunning) {
-                    indicator.style.display = 'flex';
-                    let m = Math.floor(timerSecondsLeft / 60); let s = timerSecondsLeft % 60;
-                    indicatorTime.innerText = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            // 1. ZAMANLAYICI MANTIĞI (Arka planda dursa bile hedef zaman şaşmaz)
+            if (isTimerRunning) {
+                let remainingMs = targetEndTime - now;
+                if (remainingMs <= 0) {
+                    timerSecondsLeft = 0;
+                    isTimerRunning = false;
+                    handleTimerComplete();
                 } else {
-                    indicator.style.display = 'none';
+                    timerSecondsLeft = Math.ceil(remainingMs / 1000);
                 }
             }
-            mainTickInterval = requestAnimationFrame(tick);
+
+            // 2. KRONOMETRE MANTIĞI (Duraklatmaları toplayarak gerçek zamanı korur)
+            if (isStopwatchRunning) {
+                stopwatchTime = totalStopwatchElapsed + (now - stopwatchStartTime);
+            }
+
+            // 3. EKRAN GÜNCELLEMESİ
+            updateDisplayUI();
+
+            // 4. OTOMATİK VİTES DEĞİŞTİRME (Sekme arka plana atılırsa yavaşlatma vb. için)
+            const needsHighSpeed = (currentMode === 'stopwatch' && isStopwatchRunning);
+            if (needsHighSpeed !== isHighPerformance) {
+                setEngineSpeed();
+            }
+        }
+
+        function updateDisplayUI() {
+            // SAAT MODU
+            if (currentMode === 'clock') {
+                const d = new Date();
+                const currentMinute = d.getHours() * 60 + d.getMinutes();
+                if (currentMinute !== window.lastClockUpdate) {
+                    window.lastClockUpdate = currentMinute;
+                    display.innerText = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                }
+            }
+            // ZAMANLAYICI MODU
+            else if (currentMode === 'timer') {
+                let m = Math.floor(timerSecondsLeft / 60); 
+                let s = timerSecondsLeft % 60;
+                display.innerText = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            }
+            // KRONOMETRE MODU
+            else if (currentMode === 'stopwatch') {
+                let ms = Math.floor((stopwatchTime % 1000) / 10);
+                let s = Math.floor((stopwatchTime / 1000) % 60);
+                let m = Math.floor((stopwatchTime / 60000) % 60);
+                display.innerText = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(ms).padStart(2, '0')}`;
+            }
+
+            // ÜST GÖSTERGE ÇUBUĞU (Timer arka plandaysa)
+            if (currentMode !== 'timer' && isTimerRunning) {
+                indicator.style.display = 'flex';
+                let m = Math.floor(timerSecondsLeft / 60); 
+                let s = timerSecondsLeft % 60;
+                indicatorTime.innerText = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            } else {
+                indicator.style.display = 'none';
+            }
         }
 
         // --- MOD MANAGEMENT ---
         function setMode(mode) {
             currentMode = mode;
+            window.lastClockUpdate = -1; // Saat güncellemesini zorla
+
             document.getElementById('navClock').classList.remove('active');
             document.getElementById('navTimer').classList.remove('active');
             document.getElementById('navStopwatch').classList.remove('active');
@@ -769,7 +805,11 @@
                 refreshPresetDropdown(); renderCustomPresetsManager();
                 
                 if (isTimerRunning) { startBtn.innerText = t('btnStop'); startBtn.className = "btn-orange"; } 
-                else { startBtn.innerText = t('btnStart'); startBtn.className = "btn-red"; mainTitle.innerText = t('titleTimer'); }
+                else { 
+                    startBtn.innerText = timerSecondsLeft < initialTimerSeconds && timerSecondsLeft > 0 ? t('btnResume') : t('btnStart'); 
+                    startBtn.className = timerSecondsLeft < initialTimerSeconds && timerSecondsLeft > 0 ? "btn-orange" : "btn-red"; 
+                    mainTitle.innerText = t('titleTimer'); 
+                }
             }
             else if (mode === 'stopwatch') {
                 document.getElementById('navStopwatch').classList.add('active');
@@ -780,6 +820,9 @@
                 if (isStopwatchRunning) { startBtn.innerText = t('btnStop'); startBtn.className = "btn-orange"; } 
                 else { startBtn.innerText = stopwatchTime > 0 ? t('btnResume') : t('btnStart'); startBtn.className = stopwatchTime > 0 ? "btn-orange" : "btn-red"; }
             }
+
+            updateDisplayUI();
+            setEngineSpeed();
         }
 
         // --- STUDY LOGS & STATISTICS ---
@@ -803,7 +846,11 @@
                 saveSettings(); renderStats(); 
                 taskLabel.value = ''; 
             }
-            if(currentMode === 'timer') { startBtn.innerText = t('btnStart'); startBtn.className = "btn-red"; }
+            if(currentMode === 'timer') { 
+                timerSecondsLeft = initialTimerSeconds; // Sıfırla
+                startBtn.innerText = t('btnStart'); startBtn.className = "btn-red"; 
+                updateDisplayUI();
+            }
         }
 
         function renderStats() {
@@ -849,7 +896,7 @@
             if(!hasHistory) { historySelect.innerHTML = `<option value="">${t('emptyHistory')}</option>`; }
         }
 
-        // --- GEÇMİŞ GÜN DETAY RAPORU (POPUP) ---
+        // --- GEÇMİŞ GÜN DETAY RAPORU ---
         function showHistoryDetail() {
             const select = document.getElementById('historySelect');
             const date = select.value;
@@ -859,10 +906,9 @@
             document.getElementById('historyDetailTitle').innerText = `${date}`;
 
             let totalMin = 0;
-            let groups = {}; // Aynı isimli görevleri toplamak için
+            let groups = {}; 
             let sessionsHtml = '';
 
-            // Seansları dönerken aynı isimleri eşleştirip süreyi topla
             logs.forEach(log => {
                 totalMin += log.min;
                 let task = log.task || t('taskDefault');
@@ -872,25 +918,22 @@
                 sessionsHtml += `<div class="log-item"><span>🕒 ${log.time}</span><span class="log-task">${task}</span><span>${log.min} ${t('min')}</span></div>`;
             });
 
-            // Birleştirilmiş Özet HTML'ini oluştur
             let groupedHtml = '';
             for(let task in groups) {
                 groupedHtml += `<div class="log-item"><span class="log-task" style="padding-left:0;">🎯 ${task}</span><span>${groups[task]} ${t('min')}</span></div>`;
             }
 
-            // Rapor Alanlarını Yazdır
             let h = Math.floor(totalMin / 60); let m = totalMin % 60;
             document.getElementById('historyDayTotal').innerText = h > 0 ? `${h} ${t('hr')} ${m} ${t('min')}` : `${m} ${t('min')}`;
             document.getElementById('historyGroupedList').innerHTML = groupedHtml;
             document.getElementById('historySessionsList').innerHTML = sessionsHtml;
 
-            // Paneli Pürüzsüzce Aç
             document.getElementById('historyDetailModal').classList.add('open');
         }
 
         function closeHistoryDetail() {
             document.getElementById('historyDetailModal').classList.remove('open');
-            document.getElementById('historySelect').value = ""; // Seçimi sıfırla
+            document.getElementById('historySelect').value = ""; 
         }
 
         function closeAllModals() {
@@ -953,24 +996,63 @@
             refreshPresetDropdown(); renderCustomPresetsManager();
         }
 
-        // --- SES VE KONTROLLER ---
+        // --- SES VE KONTROLLER (Absolute Time Entegrasyonu) ---
         function handleStartStop() {
             initAudioContext(); 
             if (currentMode === 'timer') {
                 if (alarmInterval) { stopAlarm(); return; }
-                if (isTimerRunning) { isTimerRunning = false; startBtn.innerText = t('btnResume'); startBtn.className = "btn-orange"; } 
-                else { if (timerSecondsLeft <= 0) return; isTimerRunning = true; startBtn.innerText = t('btnStop'); startBtn.className = "btn-orange"; }
+                
+                if (isTimerRunning) { 
+                    // DURAKLAT
+                    isTimerRunning = false; 
+                    startBtn.innerText = t('btnResume'); 
+                    startBtn.className = "btn-orange"; 
+                } 
+                else { 
+                    // BAŞLAT / DEVAM ET
+                    if (timerSecondsLeft <= 0) return; 
+                    isTimerRunning = true; 
+                    targetEndTime = Date.now() + (timerSecondsLeft * 1000); // Kalan süreyi hedefe çevir
+                    startBtn.innerText = t('btnStop'); 
+                    startBtn.className = "btn-orange"; 
+                }
             } 
             else if (currentMode === 'stopwatch') {
-                if (isStopwatchRunning) { isStopwatchRunning = false; startBtn.innerText = t('btnResume'); startBtn.className = "btn-orange"; } 
-                else { isStopwatchRunning = true; stopwatchStartTime = Date.now(); startBtn.innerText = t('btnStop'); startBtn.className = "btn-orange"; }
+                if (isStopwatchRunning) { 
+                    // DURAKLAT
+                    isStopwatchRunning = false; 
+                    totalStopwatchElapsed += (Date.now() - stopwatchStartTime); // Geçen süreyi kaydet
+                    startBtn.innerText = t('btnResume'); 
+                    startBtn.className = "btn-orange"; 
+                } 
+                else { 
+                    // BAŞLAT / DEVAM ET
+                    isStopwatchRunning = true; 
+                    stopwatchStartTime = Date.now(); 
+                    startBtn.innerText = t('btnStop'); 
+                    startBtn.className = "btn-orange"; 
+                }
             }
+            setEngineSpeed();
         }
 
         function handleReset() {
             stopAlarm();
-            if (currentMode === 'timer') { isTimerRunning = false; timerSecondsLeft = initialTimerSeconds; startBtn.innerText = t('btnStart'); startBtn.className = "btn-red"; } 
-            else if (currentMode === 'stopwatch') { isStopwatchRunning = false; stopwatchTime = 0; startBtn.innerText = t('btnStart'); startBtn.className = "btn-red"; }
+            if (currentMode === 'timer') { 
+                isTimerRunning = false; 
+                timerSecondsLeft = initialTimerSeconds; 
+                startBtn.innerText = t('btnStart'); 
+                startBtn.className = "btn-red"; 
+            } 
+            else if (currentMode === 'stopwatch') { 
+                isStopwatchRunning = false; 
+                stopwatchTime = 0; 
+                totalStopwatchElapsed = 0; 
+                startBtn.innerText = t('btnStart'); 
+                startBtn.className = "btn-red"; 
+            }
+            updateDisplayUI();
+            setEngineSpeed();
         }
 
         let audioCtx;
@@ -1006,7 +1088,8 @@
             if (alarmInterval) {
                 clearInterval(alarmInterval); clearInterval(window.flashInterval); alarmInterval = null;
                 display.style.opacity = "1"; display.style.transition = "font-size 0.4s ease, color 0.4s ease";
-                startBtn.innerText = t('btnStart'); startBtn.className = "btn-red";
+                startBtn.innerText = timerSecondsLeft < initialTimerSeconds && timerSecondsLeft > 0 ? t('btnResume') : t('btnStart'); 
+                startBtn.className = timerSecondsLeft < initialTimerSeconds && timerSecondsLeft > 0 ? "btn-orange" : "btn-red";
             }
         }
 
@@ -1027,7 +1110,6 @@
         }
 
         window.onload = () => { 
-            // Kayıtlı fontları başlangıçta yükle (sadece kullanılanları)
             ['clock', 'timer', 'stopwatch'].forEach(m => ensureFontLoaded(settings.styles[m].font));
             applyTranslations(); startMainEngine(); setMode('clock'); resetIdleTimer(); 
         };
